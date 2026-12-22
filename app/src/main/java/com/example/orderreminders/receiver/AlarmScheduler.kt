@@ -5,56 +5,33 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.example.orderreminders.reminder.ReminderEntry
+import com.example.orderreminders.utils.NotificationHelper
 
 object AlarmScheduler {
 
-    fun scheduleReminder(
-        context: Context,
-        reminderTime: Long,
-        customerCode: String,
-        itemNames: String
-    ) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    fun canScheduleExact(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms(context).canScheduleExactAlarms()
 
-        // Create the Intent pointing to the BroadcastReceiver
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra("CUSTOMER_CODE", customerCode)
-            putExtra("ITEM_NAMES", itemNames)
-        }
-
-        // Use a unique request code so alarms don't overwrite each other
-        val requestCode = reminderTime.hashCode()
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        // Schedule the exact alarm
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Android 12+ requires checking if we can schedule exact alarms
-            if (alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    reminderTime,
-                    pendingIntent
-                )
-            } else {
-                // Fallback to inexact alarm if the user revoked the permission
-                alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    reminderTime,
-                    pendingIntent
-                )
-            }
+    /** One alarm per order: scheduling the same order again replaces its alarm. */
+    fun schedule(context: Context, entry: ReminderEntry) {
+        val operation = pendingIntent(context, entry.orderId)
+        if (canScheduleExact(context)) {
+            // The alarm-clock kind is the only one battery saving never delays.
+            val open = NotificationHelper.openOrderIntent(context, entry.orderId)
+            alarms(context).setAlarmClock(AlarmManager.AlarmClockInfo(entry.triggerAt, open), operation)
         } else {
-            // Android 11 and below
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                reminderTime,
-                pendingIntent
-            )
+            alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.triggerAt, operation)
         }
     }
+
+    fun cancel(context: Context, orderId: String) = alarms(context).cancel(pendingIntent(context, orderId))
+
+    private fun alarms(context: Context) = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    private fun pendingIntent(context: Context, orderId: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 0, ReminderReceiver.intent(context, ReminderReceiver.ACTION_FIRE, orderId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 }

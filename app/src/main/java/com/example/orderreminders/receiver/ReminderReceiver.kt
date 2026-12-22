@@ -1,71 +1,54 @@
 package com.example.orderreminders.receiver
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
-import com.example.orderreminders.MainActivity
-import com.example.orderreminders.R
+import android.net.Uri
+import com.example.orderreminders.reminder.ReminderEntry
+import com.example.orderreminders.reminder.ReminderStore
+import com.example.orderreminders.reminder.Reminders
+import com.example.orderreminders.repository.OrderRepository
+import com.example.orderreminders.utils.NotificationHelper
 
+/** Alarm went off, or a button on the reminder notification was pressed. */
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val customerCode = intent.getStringExtra("CUSTOMER_CODE") ?: "غير معروف"
-        val itemNames = intent.getStringExtra("ITEM_NAMES") ?: ""
-
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        // Create the NotificationChannel, but only on API 26+ because
-        // the NotificationChannel class is new and not in the support library
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "order_reminders_channel",
-                "تذكيرات الأوردرات",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "قناة لتذكير الأوردرات التي حان وقتها"
+        val orderId = intent.data?.lastPathSegment
+        if (orderId == null) {
+            showLegacyAlarm(context, intent)
+            return
+        }
+        when (intent.action) {
+            ACTION_FIRE -> Reminders.onAlarm(context, orderId)
+            ACTION_SNOOZE -> Reminders.snooze(context, orderId)
+            ACTION_DONE -> {
+                Reminders.remove(context, orderId)
+                // Saved on the phone first, uploaded when there is internet.
+                OrderRepository(context).markAsCompleted(orderId, true)
             }
-            notificationManager.createNotificationChannel(channel)
         }
+    }
 
-        // Intent to open the app when clicking the notification
-        val mainIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        }
-        val pendingIntent = PendingIntent.getActivity(
+    /** Alarms set by version 1.0 carry no order id. Honour them until the new store takes over. */
+    private fun showLegacyAlarm(context: Context, intent: Intent) {
+        val code = intent.getStringExtra("CUSTOMER_CODE") ?: return
+        if (ReminderStore(context).isInitialized) return
+        NotificationHelper.showReminder(
             context,
-            System.currentTimeMillis().toInt(),
-            mainIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            ReminderEntry("", 0, code, "", intent.getStringExtra("ITEM_NAMES").orEmpty(), System.currentTimeMillis())
         )
+    }
 
-        // Build the notification
-        val largeIconBitmap = BitmapFactory.decodeResource(
-            context.resources,
-            R.mipmap.new_logo
-        )
+    companion object {
+        const val ACTION_FIRE = "com.example.orderreminders.FIRE"
+        const val ACTION_DONE = "com.example.orderreminders.DONE"
+        const val ACTION_SNOOZE = "com.example.orderreminders.SNOOZE"
 
-        val notification = NotificationCompat.Builder(context, "order_reminders_channel")
-            .setSmallIcon(R.drawable.ic_notification_icon)
-            .setLargeIcon(largeIconBitmap)
-            .setColor(ContextCompat.getColor(context, R.color.brand_cyan))
-            .setContentTitle("تذكير أوردر")
-            .setContentText("العميل: $customerCode - الصنف: $itemNames")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("العميل: $customerCode\nالأصناف: $itemNames"))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-
-        // Show the notification
-        val notificationId = System.currentTimeMillis().toInt()
-        notificationManager.notify(notificationId, notification)
+        /** The order id is in the data Uri, which is what makes each order's PendingIntent distinct. */
+        fun intent(context: Context, action: String, orderId: String): Intent =
+            Intent(context, ReminderReceiver::class.java)
+                .setAction(action)
+                .setData(Uri.Builder().scheme("orderreminder").authority("order").appendPath(orderId).build())
     }
 }

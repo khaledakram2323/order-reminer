@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sky_top">#061520</color>
+    <color name="sky_bottom">#0A1C29</color>
+    <color name="glow_cyan">#660085B8</color>
+    <color name="glow_teal">#4D1E8F7C</color>
+    <color name="glow_blue">#592A5CB0</color>
+
+    <color name="glass_top">#2EFFFFFF</color>
+    <color name="glass_bottom">#14FFFFFF</color>
+    <color name="glass_edge_top">#59FFFFFF</color>
+    <color name="glass_edge_bottom">#14FFFFFF</color>
+    <color name="glass_solid">#F5122735</color>
+    <color name="glass_over_blur">#B3102431</color>
+    <color name="field">#1FFFFFFF</color>
+    <color name="hairline">#40FFFFFF</color>
+
+    <color name="text">#EDF6FA</color>
+    <color name="text_soft">#AFC6D1</color>
+    <color name="accent">#6BD3FA</color>
+    <color name="accent_fill">#5CCBF5</color>
+    <color name="on_accent">#04212E</color>
+    <color name="urgent">#FF9BA3</color>
+    <color name="shortage">#FFCF70</color>
+    <color name="done">#7BE0AA</color>
+</resources>

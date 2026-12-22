@@ -2,181 +2,148 @@ package com.example.orderreminders.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.orderreminders.Backend
 import com.example.orderreminders.data.OrderEntity
-import com.example.orderreminders.data.OrderItemEntity
 import com.example.orderreminders.utils.NotificationHelper
-import com.google.firebase.auth.FirebaseAuth
+import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.DocumentChange
-import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
-class OrderRepository(private val context: Context? = null) {
+sealed interface OrdersState {
+    data object Loading : OrdersState
+    data object Error : OrdersState
+    data class Ready(val orders: List<OrderEntity>, val offline: Boolean) : OrdersState
+}
 
-    private val db = FirebaseFirestore.getInstance()
-    private val auth = FirebaseAuth.getInstance()
+/**
+ * Writes return immediately: Firestore stores them on the phone, shows them at once and uploads
+ * them when there is internet. Waiting for the server would freeze the app when offline.
+ */
+class OrderRepository(context: Context) {
 
-    private val currentUserId: String
-        get() = auth.currentUser?.uid ?: "anonymous"
+    private val context = context.applicationContext
+    private val db get() = Backend.db
 
-    private val ordersCollection
-        get() = db.collection("Users").document(currentUserId).collection("Orders")
+    private fun orders(uid: String) = db.collection("Users").document(uid).collection("Orders")
 
-    fun getAllOrders(): Flow<List<OrderEntity>> = callbackFlow {
-        var isInitialLoad = true
-        
-        val listener = ordersCollection.addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.e("OrderRepository", "Listen failed.", error)
-                close(error)
+    fun observeOrders(): Flow<OrdersState> = callbackFlow {
+        val uid = Backend.uid
+        if (uid == null) {
+            trySend(OrdersState.Error)
+            close()
+            return@callbackFlow
+        }
+        var firstServerLoad = true
+        val listener = orders(uid).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null || snapshot == null) {
+                Log.e(TAG, "Listening to orders failed", error)
+                trySend(OrdersState.Error)
+                close()
                 return@addSnapshotListener
             }
-            if (snapshot != null) {
-                // Check for new additions to fire notifications (ignore initial load and local writes)
-                if (!isInitialLoad && context != null) {
-                    for (dc in snapshot.documentChanges) {
-                        if (dc.type == DocumentChange.Type.ADDED) {
-                            // Local writes are covered directly in the Activity to avoid duplicates/misses
-                            if (!dc.document.metadata.hasPendingWrites()) {
-                                val order = dc.document.toObject(OrderEntity::class.java)
-                                val firstItemName = order.items.firstOrNull()?.name ?: "عنصر غير معروف"
-                                NotificationHelper.showNewOrderNotification(
-                                    context,
-                                    order.customerCode,
-                                    firstItemName
-                                )
-                            }
-                        }
-                    }
-                }
-                
-                isInitialLoad = false
-
-                val orders = snapshot.documents.mapNotNull { doc ->
-                    val order = doc.toObject(OrderEntity::class.java)
-                    order?.id = doc.id
-                    order
-                }.sortedWith(
-                    compareBy { it.reminderTime ?: Long.MAX_VALUE }
-                )
-                trySend(orders).isSuccess
+            if (!snapshot.metadata.isFromCache) {
+                if (!firstServerLoad) announceOrdersFromOtherPhones(snapshot)
+                firstServerLoad = false
             }
+            trySend(OrdersState.Ready(snapshot.toOrders(), snapshot.metadata.isFromCache))
         }
         awaitClose { listener.remove() }
     }
 
-    suspend fun insertOrder(order: OrderEntity, items: List<OrderItemEntity>): Boolean {
-        return try {
-            val documentRef = ordersCollection.document()
-            order.id = documentRef.id
-            order.items = items
-            
-            val snapshot = ordersCollection.get().await()
-            val maxNumber = snapshot.documents.mapNotNull { it.getLong("orderNumber") }.maxOrNull() ?: 0L
-            order.orderNumber = (maxNumber + 1).toInt()
-
-            documentRef.set(order).await()
-            true
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error inserting order", e)
-            false
-        }
+    private fun announceOrdersFromOtherPhones(snapshot: QuerySnapshot) {
+        snapshot.documentChanges
+            .filter { it.type == DocumentChange.Type.ADDED && !it.document.metadata.hasPendingWrites() }
+            .mapNotNull { it.document.toOrder() }
+            // Orders this phone just created, or deleted and restored, also arrive as "added".
+            .filter { !it.isCompleted && it.id !in writtenHere }
+            .forEach { NotificationHelper.showNewOrder(context, it) }
     }
 
-    suspend fun updateOrder(order: OrderEntity) {
-        try {
-            ordersCollection.document(order.id).set(order).await()
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error updating order", e)
-        }
+    /** One-off read for background work. Null when signed out or nothing could be read. */
+    suspend fun fetchOrders(): List<OrderEntity>? {
+        val uid = Backend.uid ?: return null
+        val snapshot = runCatching { orders(uid).get().await() }
+            .onFailure { Log.w(TAG, "Background fetch failed", it) }.getOrNull() ?: return null
+        // An empty cache means "not downloaded yet", not "no orders".
+        return if (snapshot.isEmpty && snapshot.metadata.isFromCache) null else snapshot.toOrders()
     }
 
-    suspend fun deleteOrder(order: OrderEntity) {
-        try {
-            ordersCollection.document(order.id).delete().await()
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error deleting order", e)
-        }
+    suspend fun addOrder(order: OrderEntity): OrderEntity? {
+        val uid = Backend.uid ?: return null
+        val known = runCatching { orders(uid).get(Source.CACHE).await().toOrders() }.getOrDefault(emptyList())
+        val document = orders(uid).document()
+        val numbered = order.copy(id = document.id, orderNumber = (known.maxOfOrNull { it.orderNumber } ?: 0) + 1)
+        writtenHere += numbered.id
+        document.set(numbered).reportErrors()
+        return numbered
     }
 
-    suspend fun markAsCompleted(orderId: String, isCompleted: Boolean) {
-        try {
-            ordersCollection.document(orderId).update("isCompleted", isCompleted).await()
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error marking completed", e)
-        }
+    /** Saves the whole order; also used to bring back one that was just deleted. */
+    fun saveOrder(order: OrderEntity) = write(order.id) { set(order) }
+
+    fun deleteOrder(orderId: String) = write(orderId) { delete() }
+
+    fun markAsCompleted(orderId: String, done: Boolean) = write(orderId) { update("isCompleted", done) }
+
+    fun markContacted(orderId: String, contacted: Boolean) = write(orderId) { update("isContacted", contacted) }
+
+    private fun write(orderId: String, action: com.google.firebase.firestore.DocumentReference.() -> Task<Void>) {
+        val uid = Backend.uid ?: return
+        writtenHere += orderId
+        orders(uid).document(orderId).action().reportErrors()
     }
 
-    suspend fun markContacted(orderId: String, isContacted: Boolean) {
-        try {
-            ordersCollection.document(orderId).update("isContacted", isContacted).await()
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error marking contacted", e)
-        }
+    private fun Task<Void>.reportErrors() = addOnFailureListener {
+        Log.e(TAG, "Saving failed", it)
+        errors.tryEmit(Unit)
     }
 
-    suspend fun getOrdersThatNeedNotification(currentTime: Long): List<OrderEntity> {
-        return try {
-            val snapshot = ordersCollection
-                .whereEqualTo("notificationSent", false)
-                .whereLessThanOrEqualTo("reminderTime", currentTime)
-                .get()
-                .await()
-            snapshot.documents.mapNotNull { doc ->
-                val order = doc.toObject(OrderEntity::class.java)
-                order?.id = doc.id
-                order
-            }.filter { !it.isCompleted } // Filter out completed orders client-side
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error fetching notifications", e)
-            emptyList()
-        }
-    }
+    private fun QuerySnapshot.toOrders() = documents.mapNotNull { it.toOrder() }
 
-    suspend fun markNotificationSent(orderId: String) {
-        try {
-            ordersCollection.document(orderId).update("notificationSent", true).await()
-        } catch (e: Exception) {
-            Log.e("OrderRepository", "Error marking notification sent", e)
-        }
-    }
+    /** One damaged order must not hide all the others. */
+    private fun DocumentSnapshot.toOrder(): OrderEntity? =
+        runCatching { toObject(OrderEntity::class.java)?.also { it.id = id } }
+            .onFailure { Log.e(TAG, "Order $id could not be read", it) }.getOrNull()
 
+    /**
+     * Version 1.0 first kept "يسر" pharmacy's orders in a shared root collection.
+     * Each batch copies and deletes together, so an interruption cannot lose an order.
+     */
     suspend fun migrateLegacyDataIfNecessary(pharmacyName: String) {
         if (pharmacyName.trim() != "يسر") return
-
-        val currentUid = auth.currentUser?.uid ?: return
-
+        val uid = Backend.uid ?: return
         try {
-            val collectionsToMigrate = listOf("orders", "Orders")
-            val targetCollection = db.collection("Users").document(currentUid).collection("Orders")
-
-            for (legacyColName in collectionsToMigrate) {
-                val legacyRef = db.collection(legacyColName)
-                val snapshot = legacyRef.get().await()
-
-                if (!snapshot.isEmpty) {
-                    val writeBatch = db.batch()
-                    for (doc in snapshot.documents) {
-                        val data = doc.data ?: continue
-                        val newDocRef = targetCollection.document(doc.id)
-                        writeBatch.set(newDocRef, data)
+            for (name in listOf("orders", "Orders")) {
+                db.collection(name).get().await().documents.chunked(200).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { doc ->
+                        doc.data?.let {
+                            batch.set(orders(uid).document(doc.id), it)
+                            batch.delete(doc.reference)
+                        }
                     }
-                    writeBatch.commit().await()
-
-                    // Clear old root collection
-                    val deleteBatch = db.batch()
-                    for (doc in snapshot.documents) {
-                        deleteBatch.delete(doc.reference)
-                    }
-                    deleteBatch.commit().await()
-
-                    Log.d("OrderRepository", "Successfully migrated legacy collection '$legacyColName' for pharmacy 'يسر'")
+                    batch.commit().await()
                 }
             }
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error during legacy migration for 'يسر'", e)
+            Log.e(TAG, "Legacy migration failed; it will be tried again at next login", e)
         }
+    }
+
+    companion object {
+        private const val TAG = "OrderRepository"
+        private val writtenHere = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        private val errors = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        /** Emits when the server refuses a change. */
+        val writeErrors: SharedFlow<Unit> = errors
     }
 }

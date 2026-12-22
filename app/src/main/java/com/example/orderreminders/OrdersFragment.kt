@@ -1,498 +1,172 @@
 package com.example.orderreminders
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.content.SharedPreferences
-import android.content.res.ColorStateList
-import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.LayoutInflater
+import android.text.SpannableStringBuilder
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.asLiveData
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.orderreminders.adapter.OrderAdapter
-import com.example.orderreminders.data.OrderEntity
-import com.example.orderreminders.data.OrderItemEntity
-import com.example.orderreminders.utils.BrandingHelper
+import com.example.orderreminders.data.OrderFilter
+import com.example.orderreminders.data.OrderList
+import com.example.orderreminders.data.Priority
+import com.example.orderreminders.data.Section
+import com.example.orderreminders.databinding.FragmentOrdersBinding
+import com.example.orderreminders.repository.OrdersState
+import com.example.orderreminders.ui.color
+import com.example.orderreminders.ui.dial
+import com.example.orderreminders.ui.dp
+import com.example.orderreminders.ui.padForKeyboardAndBars
+import com.example.orderreminders.ui.showPharmacyLogo
+import com.example.orderreminders.ui.tint
+import com.example.orderreminders.utils.NotificationHelper
+import com.example.orderreminders.utils.Pharmacy
 import com.example.orderreminders.viewmodel.OrderViewModel
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.shape.CornerFamily
-import com.google.android.material.shape.MaterialShapeDrawable
-import com.google.android.material.shape.ShapeAppearanceModel
-import com.google.android.material.textfield.MaterialAutoCompleteTextView
-import com.google.android.material.textfield.TextInputLayout
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
-class OrdersFragment : Fragment() {
+/** The list of open orders, or of finished ones (the archive). */
+class OrdersFragment : Fragment(R.layout.fragment_orders) {
 
-    private lateinit var viewModel: OrderViewModel
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var adapter: OrderAdapter
-
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        return inflater.inflate(R.layout.fragment_orders, container, false)
-    }
+    private val viewModel: OrderViewModel by activityViewModels()
+    private val filter = MutableStateFlow(OrderFilter())
+    private val isArchive get() = arguments?.getBoolean(ARCHIVE) == true
+    private val main get() = requireActivity() as MainActivity
+    private var offline = false
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+        val views = FragmentOrdersBinding.bind(view)
+        views.title.text = if (isArchive) "الأرشيف" else "الأوردرات"
+        views.stats.isVisible = !isArchive
+        val space = requireContext().dp(MainActivity.NAV_SPACE_DP)
+        views.list.padForKeyboardAndBars(space)
+        views.message.padForKeyboardAndBars(space)
 
-        BrandingHelper.applyBranding(requireContext(), view)
-
-
-        viewModel = ViewModelProvider(requireActivity())[OrderViewModel::class.java]
-        recyclerView = view.findViewById(R.id.recyclerOrders)
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-
-        adapter = OrderAdapter(
-            onDoneClick = { order ->
-                if (order.isCompleted) {
-                    viewModel.undoDone(order)
-                } else {
-                    viewModel.markDone(order)
-                }
-            },
-            onDeleteClick = { order ->
-                viewModel.deleteOrder(order)
-            },
-            onEditClick = { order ->
-                showEditOrderDialog(order)
-            },
-            onContactedChange = { order, isContacted ->
-                viewModel.markContacted(order, isContacted)
-            }
+        val adapter = OrderAdapter(
+            onOpen = { main.showDetails(it.id) },
+            onCall = { requireContext().dial(it.phone) },
+            onDone = { main.setDone(it, !it.isCompleted) }
         )
-        recyclerView.adapter = adapter
+        views.list.adapter = adapter
 
-        val tvEmptyState = view.findViewById<TextView>(R.id.tvEmptyState)
-        
-        viewModel.openOrders.asLiveData().observe(viewLifecycleOwner) { orders ->
-            adapter.submitList(orders)
-            if (orders.isEmpty()) {
-                recyclerView.visibility = View.GONE
-                tvEmptyState.visibility = View.VISIBLE
-            } else {
-                recyclerView.visibility = View.VISIBLE
-                tvEmptyState.visibility = View.GONE
+        views.search.doAfterTextChanged { filter.value = filter.value.copy(query = it.toString()) }
+        views.filters.setOnCheckedStateChangeListener { _, checked ->
+            filter.value = filter.value.copy(
+                priority = when (checked.firstOrNull()) {
+                    R.id.filterUrgent -> Priority.URGENT
+                    R.id.filterShortage -> Priority.SHORTAGE
+                    R.id.filterNormal -> Priority.NORMAL
+                    else -> null
+                }
+            )
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(viewModel.state, filter, viewModel.clock, ::Triple).collect { (state, filter, now) ->
+                    render(views, adapter, state, filter, now)
+                }
             }
         }
     }
 
-    private fun showEditOrderDialog(order: OrderEntity) {
-        val dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_edit_order, null)
-        val etCustomerCode = dialogView.findViewById<EditText>(R.id.etEditCustomerCode)
-        val etPhone = dialogView.findViewById<EditText>(R.id.etEditPhone)
-        val etEditNotes = dialogView.findViewById<EditText>(R.id.etEditNotes)
-        
-        val toggleEditOrderType = dialogView.findViewById<MaterialButtonToggleGroup>(R.id.toggleEditOrderType)
-        val toggleEditPriorityGroup = dialogView.findViewById<MaterialButtonToggleGroup>(R.id.toggleEditPriorityGroup)
+    override fun onResume() {
+        super.onResume()
+        view?.let { refreshHeader(FragmentOrdersBinding.bind(it)) }
+    }
 
-        val btnEditDate = dialogView.findViewById<MaterialButton>(R.id.btnEditDate)
-        val tvEditDate = dialogView.findViewById<TextView>(R.id.tvEditDate)
-        val btnEditTime = dialogView.findViewById<MaterialButton>(R.id.btnEditTime)
-        val tvEditTime = dialogView.findViewById<TextView>(R.id.tvEditTime)
+    override fun onHiddenChanged(hidden: Boolean) {
+        if (!hidden) view?.let { refreshHeader(FragmentOrdersBinding.bind(it)) }
+    }
 
-        val itemsContainer = dialogView.findViewById<LinearLayout>(R.id.editItemsContainer)
-        val btnSave = dialogView.findViewById<Button>(R.id.btnEditSave)
-
-        // Pre-fill text fields
-        etCustomerCode.setText(order.customerCode)
-        etPhone.setText(order.phone)
-        etEditNotes.setText(order.notes)
-
-        // Pre-fill Type
-        if (order.orderType == "DELIVERY") {
-            toggleEditOrderType.check(R.id.btnEditDelivery)
-        } else {
-            toggleEditOrderType.check(R.id.btnEditPickup)
+    private fun refreshHeader(views: FragmentOrdersBinding) {
+        val pharmacy = Pharmacy.load(requireContext())
+        views.subtitle.text = pharmacy.name
+        views.logo.showPharmacyLogo(pharmacy.name)
+        val muted = !isArchive && !NotificationHelper.remindersAllowed(requireContext())
+        views.banner.isVisible = muted || offline
+        if (muted) {
+            views.banner.text = "التنبيهات مقفولة، فالتذكيرات مش هتظهرلك. دوس هنا عشان تفتحها."
+            views.banner.tint(requireContext().color(R.color.urgent))
+            views.banner.setOnClickListener { main.showTab(R.id.nav_pharmacy_details) }
+        } else if (offline) {
+            views.banner.text = "مفيش نت. كمل عادي، وكله هيترفع لوحده لما النت يرجع."
+            views.banner.tint(requireContext().color(R.color.shortage))
+            views.banner.setOnClickListener(null)
+            views.banner.isClickable = false
         }
+    }
 
-        // Pre-fill Priority
-        when (order.priority) {
-            "URGENT" -> toggleEditPriorityGroup.check(R.id.btnEditPriorityUrgent)
-            "SHORTAGE" -> toggleEditPriorityGroup.check(R.id.btnEditPriorityShortage)
-            else -> toggleEditPriorityGroup.check(R.id.btnEditPriorityNormal)
+    private fun render(views: FragmentOrdersBinding, adapter: OrderAdapter, state: OrdersState, filter: OrderFilter, now: Long) {
+        val ready = state as? OrdersState.Ready
+        offline = ready?.offline == true
+        refreshHeader(views)
+        val orders = ready?.orders.orEmpty().filter { it.isCompleted == isArchive }
+        val groups = OrderList.group(orders, filter, now)
+
+        adapter.submit(groups, now)
+        views.progress.isVisible = state is OrdersState.Loading
+        views.list.isVisible = groups.isNotEmpty()
+
+        val counts = orders.groupingBy { OrderList.sectionOf(it, now) }.eachCount()
+        views.statOverdue.stat(counts[Section.OVERDUE] ?: 0, "متأخر")
+        views.statToday.stat(counts[Section.TODAY] ?: 0, "باقي النهارده")
+        views.statOpen.stat(orders.size, "كل المفتوح")
+
+        views.message.isVisible = state !is OrdersState.Loading && groups.isEmpty()
+        when {
+            state is OrdersState.Error -> views.showMessage(
+                R.drawable.close, R.color.urgent, "معرفناش نجيب الأوردرات",
+                "اتأكد من النت وجرب تاني. لو فضلت كده، اخرج وادخل من جديد.", "جرب تاني"
+            ) { viewModel.retry() }
+            orders.isNotEmpty() -> views.showMessage(
+                R.drawable.search, R.color.accent, "مفيش حاجة بالبحث ده", "جرب كلمة تانية أو اختار \"الكل\".", "امسح البحث"
+            ) {
+                views.search.setText("")
+                views.filters.check(R.id.filterAll)
+            }
+            isArchive -> views.showMessage(
+                R.drawable.ic_archive, R.color.accent, "الأرشيف فاضي", "كل أوردر تخلصه هتلاقيه هنا.", null
+            ) {}
+            else -> views.showMessage(
+                R.drawable.assignment, R.color.accent, "مفيش أوردرات دلوقتي",
+                "ضيف أول أوردر وحدد ميعاده، وإحنا نفكرك بيه.", "أوردر جديد"
+            ) { main.showTab(R.id.nav_add_order) }
         }
+    }
 
-        val editDialogRootCard = dialogView.findViewById<MaterialCardView>(R.id.editDialogRootCard)
-        val tvEditTitle = dialogView.findViewById<TextView>(R.id.tvEditTitle)
-        val tvEditTypeLabel = dialogView.findViewById<TextView>(R.id.tvEditTypeLabel)
-        val tvEditPriorityLabel = dialogView.findViewById<TextView>(R.id.tvEditPriorityLabel)
-        val tvEditTimeLabel = dialogView.findViewById<TextView>(R.id.tvEditTimeLabel)
-        val tvEditItemsLabel = dialogView.findViewById<TextView>(R.id.tvEditItemsLabel)
-        val btnEditAddItem = dialogView.findViewById<Button>(R.id.btnEditAddItem)
+    private fun FragmentOrdersBinding.showMessage(
+        icon: Int, color: Int, title: String, text: String, button: String?, action: () -> Unit
+    ) {
+        messageIcon.setImageResource(icon)
+        messageIcon.tint(requireContext().color(color))
+        messageTitle.text = title
+        messageText.text = text
+        messageButton.isVisible = button != null
+        messageButton.text = button
+        messageButton.setOnClickListener { action() }
+    }
 
-        val tilEditCustomerCode = dialogView.findViewById<TextInputLayout>(R.id.tilEditCustomerCode)
-        val tilEditPhone = dialogView.findViewById<TextInputLayout>(R.id.tilEditPhone)
-        val tilEditNotes = dialogView.findViewById<TextInputLayout>(R.id.tilEditNotes)
-
-        val btnEditDelivery = dialogView.findViewById<MaterialButton>(R.id.btnEditDelivery)
-        val btnEditPickup = dialogView.findViewById<MaterialButton>(R.id.btnEditPickup)
-        val btnEditPriorityNormal = dialogView.findViewById<MaterialButton>(R.id.btnEditPriorityNormal)
-        val btnEditPriorityUrgent = dialogView.findViewById<MaterialButton>(R.id.btnEditPriorityUrgent)
-        val btnEditPriorityShortage = dialogView.findViewById<MaterialButton>(R.id.btnEditPriorityShortage)
-
-        val initialColor = when (order.priority) {
-            "URGENT" -> Color.parseColor("#E53935") // Red
-            "SHORTAGE" -> Color.parseColor("#F9A825") // Yellow
-            else -> ContextCompat.getColor(requireContext(), R.color.brand_cyan)
+    private fun TextView.stat(count: Int, label: String) {
+        val number = count.toString()
+        text = SpannableStringBuilder("$number\n$label").apply {
+            setSpan(RelativeSizeSpan(1.7f), 0, number.length, 0)
+            setSpan(StyleSpan(Typeface.BOLD), 0, number.length, 0)
         }
+    }
 
-        var currentThemeColor = initialColor
-
-        fun findAllViewsOfType(viewGroup: ViewGroup, clazz: Class<*>): List<View> {
-            val result = mutableListOf<View>()
-            for (i in 0 until viewGroup.childCount) {
-                val child = viewGroup.getChildAt(i)
-                if (clazz.isInstance(child)) {
-                    result.add(child)
-                }
-                if (child is ViewGroup) {
-                    result.addAll(findAllViewsOfType(child, clazz))
-                }
-            }
-            return result
-        }
-
-        fun applyToTextInputLayout(til: TextInputLayout, themeColor: Int) {
-            val states = arrayOf(
-                intArrayOf(android.R.attr.state_focused),
-                intArrayOf(android.R.attr.state_hovered),
-                intArrayOf(android.R.attr.state_enabled),
-                intArrayOf()
-            )
-            val colors = intArrayOf(
-                themeColor,
-                themeColor,
-                themeColor,
-                themeColor
-            )
-            val csl = ColorStateList(states, colors)
-            til.boxStrokeColor = themeColor
-            til.setBoxStrokeColor(themeColor)
-            til.setBoxStrokeColorStateList(csl)
-            til.hintTextColor = csl
-            til.defaultHintTextColor = csl
-            til.editText?.setTextColor(themeColor)
-        }
-
-        fun applyThemeToItemView(itemView: View, color: Int, bgColor: Int) {
-            val csl = ColorStateList.valueOf(color)
-            (itemView as? MaterialCardView)?.let { card ->
-                card.strokeColor = color
-                card.setCardBackgroundColor(bgColor)
-            }
-            findAllViewsOfType(itemView as ViewGroup, TextView::class.java).forEach { tv ->
-                if (tv.id != R.id.btnDeleteItem) {
-                    (tv as TextView).setTextColor(color)
-                }
-            }
-            findAllViewsOfType(itemView, TextInputLayout::class.java).forEach { til ->
-                applyToTextInputLayout(til as TextInputLayout, color)
-                (til as TextInputLayout).setEndIconTintList(csl)
-            }
-            findAllViewsOfType(itemView, MaterialAutoCompleteTextView::class.java).forEach { tv ->
-                (tv as TextView).setTextColor(color)
-            }
-            findAllViewsOfType(itemView, EditText::class.java).forEach { et ->
-                (et as TextView).setTextColor(color)
-            }
-        }
-
-        fun applyTheme(color: Int) {
-            currentThemeColor = color
-
-            val theme = requireContext().theme
-            val typedValue = TypedValue()
-            theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, typedValue, true)
-            val surfaceColor = typedValue.data
-
-            val currentPriority = when (toggleEditPriorityGroup.checkedButtonId) {
-                R.id.btnEditPriorityUrgent -> "URGENT"
-                R.id.btnEditPriorityShortage -> "SHORTAGE"
-                else -> "NORMAL"
-            }
-            val dialogBgColor = when (currentPriority) {
-                "URGENT" -> Color.parseColor("#FFEBEE") // Light red
-                "SHORTAGE" -> Color.parseColor("#FFFDE7") // Light yellow
-                else -> surfaceColor
-            }
-
-            val shapeAppearanceModel = ShapeAppearanceModel.builder()
-                .setAllCorners(CornerFamily.ROUNDED, 16f * resources.displayMetrics.density)
-                .build()
-
-            val shapeDrawable = MaterialShapeDrawable(shapeAppearanceModel).apply {
-                fillColor = ColorStateList.valueOf(dialogBgColor)
-                strokeColor = ColorStateList.valueOf(color)
-                strokeWidth = 2.5f * resources.displayMetrics.density
-            }
-            editDialogRootCard.background = shapeDrawable
-            editDialogRootCard.strokeWidth = 0
-
-            tvEditTitle.setTextColor(color)
-            tvEditTypeLabel.setTextColor(color)
-            tvEditPriorityLabel.setTextColor(color)
-            tvEditTimeLabel.setTextColor(color)
-            tvEditItemsLabel.setTextColor(color)
-            btnEditAddItem.setTextColor(color)
-
-            applyToTextInputLayout(tilEditCustomerCode, color)
-            applyToTextInputLayout(tilEditPhone, color)
-            applyToTextInputLayout(tilEditNotes, color)
-
-            val colorStateList = ColorStateList.valueOf(color)
-
-            btnEditDate.strokeColor = colorStateList
-            btnEditTime.strokeColor = colorStateList
-            btnEditDate.setTextColor(color)
-            btnEditTime.setTextColor(color)
-            tvEditDate.setTextColor(color)
-            tvEditTime.setTextColor(color)
-
-            val checkedState = intArrayOf(android.R.attr.state_checked)
-            val uncheckedState = intArrayOf(-android.R.attr.state_checked)
-
-            val toggleBgColorStateList = ColorStateList(
-                arrayOf(checkedState, uncheckedState),
-                intArrayOf(color, Color.TRANSPARENT)
-            )
-
-            val toggleTextColorStateList = ColorStateList(
-                arrayOf(checkedState, uncheckedState),
-                intArrayOf(Color.WHITE, color)
-            )
-
-            val toggleButtons = listOf(
-                btnEditDelivery, btnEditPickup,
-                btnEditPriorityNormal, btnEditPriorityUrgent, btnEditPriorityShortage
-            )
-            toggleButtons.forEach { btn ->
-                btn.backgroundTintList = toggleBgColorStateList
-                btn.setTextColor(toggleTextColorStateList)
-                btn.strokeColor = colorStateList
-            }
-
-            btnSave.backgroundTintList = colorStateList
-
-            for (i in 0 until itemsContainer.childCount) {
-                applyThemeToItemView(itemsContainer.getChildAt(i), color, dialogBgColor)
-            }
-        }
-
-        applyTheme(initialColor)
-
-        toggleEditPriorityGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                val newColor = when (checkedId) {
-                    R.id.btnEditPriorityUrgent -> Color.parseColor("#E53935")
-                    R.id.btnEditPriorityShortage -> Color.parseColor("#F9A825")
-                    else -> ContextCompat.getColor(requireContext(), R.color.brand_cyan)
-                }
-                applyTheme(newColor)
-            }
-        }
-
-        // Setup Date/Time
-        val selectedCalendar = Calendar.getInstance()
-        if (order.reminderTime != null && order.reminderTime!! > 0L) {
-            selectedCalendar.timeInMillis = order.reminderTime!!
-        }
-
-        fun updateDateTimeViews() {
-            val sdfDate = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-            val sdfTime = SimpleDateFormat("hh:mm a", Locale.getDefault())
-            tvEditDate.text = sdfDate.format(selectedCalendar.time)
-            tvEditTime.text = sdfTime.format(selectedCalendar.time)
-        }
-        updateDateTimeViews()
-
-        btnEditDate.setOnClickListener {
-            DatePickerDialog(requireContext(), { _, year, month, dayOfMonth ->
-                selectedCalendar.set(Calendar.YEAR, year)
-                selectedCalendar.set(Calendar.MONTH, month)
-                selectedCalendar.set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                updateDateTimeViews()
-            }, selectedCalendar.get(Calendar.YEAR), selectedCalendar.get(Calendar.MONTH), selectedCalendar.get(Calendar.DAY_OF_MONTH)).show()
-        }
-
-        btnEditTime.setOnClickListener {
-            TimePickerDialog(requireContext(), { _, hourOfDay, minute ->
-                selectedCalendar.set(Calendar.HOUR_OF_DAY, hourOfDay)
-                selectedCalendar.set(Calendar.MINUTE, minute)
-                updateDateTimeViews()
-            }, selectedCalendar.get(Calendar.HOUR_OF_DAY), selectedCalendar.get(Calendar.MINUTE), false).show()
-        }
-
-        // Pre-fill Items
-        val statusOptions = arrayOf("متوفرة", "سيتم الطلب من المخزن", "تم الطلب من المخزن")
-        val statusMapToInternal = mapOf(
-            "متوفرة" to "AVAILABLE",
-            "متوفر" to "AVAILABLE",
-            "سيتم الطلب من المخزن" to "TO_BE_ORDERED",
-            "تم الطلب من المخزن" to "ORDERED",
-            "استلام الطلب" to "RECEIVED"
-        )
-        val statusMapToDisplay = mapOf(
-            "AVAILABLE" to "متوفرة",
-            "TO_BE_ORDERED" to "سيتم الطلب من المخزن",
-            "ORDERED" to "تم الطلب من المخزن",
-            "ORDERED_FROM_WAREHOUSE" to "تم الطلب من المخزن",
-            "RECEIVED" to "استلام الطلب"
-        )
-
-        fun addEditItemView(name: String = "", availability: String = "AVAILABLE", warehouseName: String = "") {
-            val itemView = LayoutInflater.from(requireContext()).inflate(R.layout.item_order_input, itemsContainer, false)
-
-            val currentPriority = when (toggleEditPriorityGroup.checkedButtonId) {
-                R.id.btnEditPriorityUrgent -> "URGENT"
-                R.id.btnEditPriorityShortage -> "SHORTAGE"
-                else -> "NORMAL"
-            }
-            val theme = requireContext().theme
-            val typedValue = TypedValue()
-            theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, typedValue, true)
-            val surfaceColor = typedValue.data
-            val currentBgColor = when (currentPriority) {
-                "URGENT" -> Color.parseColor("#FFEBEE")
-                "SHORTAGE" -> Color.parseColor("#FFFDE7")
-                else -> surfaceColor
-            }
-
-            applyThemeToItemView(itemView, currentThemeColor, currentBgColor)
-
-            val etItemName = itemView.findViewById<EditText>(R.id.etItemName)
-            val spinnerAvailability = itemView.findViewById<MaterialAutoCompleteTextView>(R.id.spinnerAvailability)
-            val tilWarehouse = itemView.findViewById<TextInputLayout>(R.id.tilWarehouse)
-            val etWarehouse = itemView.findViewById<EditText>(R.id.etWarehouse)
-            val btnDeleteItem = itemView.findViewById<Button>(R.id.btnDeleteItem)
-
-            etItemName.setText(name)
-
-            val displayStatus = statusMapToDisplay[availability] ?: "متوفرة"
-            spinnerAvailability.setText(displayStatus, false)
-            spinnerAvailability.setTextColor(currentThemeColor)
-
-            val adapter = object : ArrayAdapter<String>(requireContext(), R.layout.item_dropdown_status, statusOptions) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = super.getView(position, convertView, parent)
-                    (view as? TextView)?.setTextColor(currentThemeColor)
-                    return view
-                }
-
-                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = super.getDropDownView(position, convertView, parent)
-                    (view as? TextView)?.setTextColor(currentThemeColor)
-                    return view
-                }
-            }
-            spinnerAvailability.setAdapter(adapter)
-
-            if (availability == "ORDERED" || availability == "ORDERED_FROM_WAREHOUSE") {
-                tilWarehouse.visibility = View.VISIBLE
-                etWarehouse.setText(warehouseName)
-            } else {
-                tilWarehouse.visibility = View.GONE
-                etWarehouse.setText("")
-            }
-
-            spinnerAvailability.setOnItemClickListener { _, _, position, _ ->
-                if (statusOptions[position] == "تم الطلب من المخزن") {
-                    tilWarehouse.visibility = View.VISIBLE
-                } else {
-                    tilWarehouse.visibility = View.GONE
-                    etWarehouse.setText("")
-                }
-            }
-
-            btnDeleteItem.setOnClickListener {
-                itemsContainer.removeView(itemView)
-            }
-
-            itemsContainer.addView(itemView)
-        }
-
-        order.items.forEach { item ->
-            addEditItemView(item.name, item.availability, item.warehouseName)
-        }
-
-        btnEditAddItem.setOnClickListener {
-            addEditItemView()
-        }
-
-        val dialog = MaterialAlertDialogBuilder(requireContext(), R.style.Theme_OrderReminders_Dialog)
-            .setView(dialogView)
-            .show()
-
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        val displayMetrics = resources.displayMetrics
-        val dialogWidth = (displayMetrics.widthPixels * 0.92).toInt()
-        val dialogHeight = (displayMetrics.heightPixels * 0.6).toInt()
-        dialog.window?.setLayout(dialogWidth, dialogHeight)
-
-        btnSave.setOnClickListener {
-            order.customerCode = etCustomerCode.text.toString()
-            order.phone = etPhone.text.toString()
-            order.notes = etEditNotes.text.toString().trim()
-
-            order.orderType = if (toggleEditOrderType.checkedButtonId == R.id.btnEditDelivery) "DELIVERY" else "PICKUP"
-            order.priority = when (toggleEditPriorityGroup.checkedButtonId) {
-                R.id.btnEditPriorityUrgent -> "URGENT"
-                R.id.btnEditPriorityShortage -> "SHORTAGE"
-                else -> "NORMAL"
-            }
-            order.reminderTime = selectedCalendar.timeInMillis
-
-            val updatedItems = mutableListOf<OrderItemEntity>()
-            for (i in 0 until itemsContainer.childCount) {
-                val itemView = itemsContainer.getChildAt(i)
-                val etItemName = itemView.findViewById<EditText>(R.id.etItemName)
-                val spinnerAvailability = itemView.findViewById<MaterialAutoCompleteTextView>(R.id.spinnerAvailability)
-                val etWarehouse = itemView.findViewById<EditText>(R.id.etWarehouse)
-
-                if (etItemName != null && spinnerAvailability != null) {
-                    val name = etItemName.text.toString().trim()
-                    val availabilityStr = spinnerAvailability.text.toString()
-                    val availability = statusMapToInternal[availabilityStr] ?: "AVAILABLE"
-                    val warehouseName = etWarehouse?.text?.toString()?.trim() ?: ""
-
-                    if (name.isNotEmpty()) {
-                        val finalWarehouse = if (availability == "ORDERED") warehouseName else ""
-                        val existingId = if (i < order.items.size) order.items[i].id else ""
-                        updatedItems.add(
-                            OrderItemEntity(
-                                id = existingId,
-                                orderId = order.id,
-                                name = name,
-                                availability = availability,
-                                warehouseName = finalWarehouse
-                            )
-                        )
-                    }
-                }
-            }
-            order.items = updatedItems
-
-            viewModel.updateOrder(order)
-            dialog.dismiss()
-        }
+    companion object {
+        private const val ARCHIVE = "archive"
+        fun archive() = OrdersFragment().apply { arguments = bundleOf(ARCHIVE to true) }
     }
 }

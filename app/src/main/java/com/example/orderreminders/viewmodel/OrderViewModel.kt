@@ -4,76 +4,61 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.orderreminders.data.OrderEntity
-import com.example.orderreminders.data.OrderItemEntity
+import com.example.orderreminders.reminder.Reminders
 import com.example.orderreminders.repository.OrderRepository
+import com.example.orderreminders.repository.OrdersState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class OrderViewModel(
-    application: Application
-) : AndroidViewModel(application) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class OrderViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = OrderRepository(application.applicationContext)
+    private val repository = OrderRepository(application)
+    private val attempt = MutableStateFlow(0)
 
-    // Using Flow map to cleanly separate Open vs Completed orders
-    // without risking Firebase missing-field index crashes
-    val openOrders = repository.getAllOrders().map { orders ->
-        orders.filter { !it.isCompleted }
-    }
+    /** One shared connection for every screen. */
+    val state: StateFlow<OrdersState> = attempt
+        .flatMapLatest { repository.observeOrders() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, OrdersState.Loading)
 
-    val completedOrders = repository.getAllOrders().map { orders ->
-        orders.filter { it.isCompleted }
-    }
+    /** Refreshes "after 20 minutes" texts and moves orders to "late" on time. */
+    val clock = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(20_000)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), System.currentTimeMillis())
 
-    suspend fun addOrder(
-        type: String,
-        customerCode: String,
-        phone: String,
-        priority: String,
-        reminderTime: Long?,
-        items: List<OrderItemEntity>,
-        notes: String = ""
-    ): Boolean {
-        val order = OrderEntity(
-            orderType = type,
-            customerCode = customerCode,
-            phone = phone,
-            priority = priority,
-            reminderTime = reminderTime,
-            isCompleted = false,
-            notes = notes
-        )
-
-        return repository.insertOrder(order, items)
-    }
-
-    fun markDone(order: OrderEntity) {
-        viewModelScope.launch {
-            repository.markAsCompleted(order.id, true)
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            state.filterIsInstance<OrdersState.Ready>()
+                .filterNot { it.offline && it.orders.isEmpty() }
+                .map { it.orders }
+                .distinctUntilChanged()
+                .collect { Reminders.sync(getApplication(), it) }
         }
     }
 
-    fun markContacted(order: OrderEntity, isContacted: Boolean) {
-        viewModelScope.launch {
-            repository.markContacted(order.id, isContacted)
-        }
-    }
+    fun retry() { attempt.value++ }
 
-    fun updateOrder(order: OrderEntity) {
-        viewModelScope.launch {
-            repository.updateOrder(order)
-        }
-    }
+    fun find(orderId: String): OrderEntity? =
+        (state.value as? OrdersState.Ready)?.orders?.find { it.id == orderId }
 
-    fun undoDone(order: OrderEntity) {
-        viewModelScope.launch {
-            repository.markAsCompleted(order.id, false)
-        }
-    }
-
-    fun deleteOrder(order: OrderEntity) {
-        viewModelScope.launch {
-            repository.deleteOrder(order)
-        }
-    }
+    suspend fun add(order: OrderEntity) = repository.addOrder(order)
+    fun save(order: OrderEntity) = repository.saveOrder(order)
+    fun delete(order: OrderEntity) = repository.deleteOrder(order.id)
+    fun setDone(order: OrderEntity, done: Boolean) = repository.markAsCompleted(order.id, done)
+    fun setContacted(order: OrderEntity, contacted: Boolean) = repository.markContacted(order.id, contacted)
 }

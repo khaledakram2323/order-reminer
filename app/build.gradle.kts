@@ -16,11 +16,11 @@ android {
 
         minSdk = 24
 
-        targetSdk = 34
+        targetSdk = 35
 
-        versionCode = 1
+        versionCode = 2
 
-        versionName = "1.0"
+        versionName = "2.0"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
@@ -32,6 +32,10 @@ android {
 
             isMinifyEnabled = false
 
+            // Signed with this computer's debug key so it can be installed and tested directly.
+            // Replace with a private release key before publishing on a store.
+            signingConfig = signingConfigs.getByName("debug")
+
             proguardFiles(
                 getDefaultProguardFile(
                     "proguard-android-optimize.txt"
@@ -39,6 +43,10 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+
+    buildFeatures {
+        viewBinding = true
     }
 
     compileOptions {
@@ -68,6 +76,10 @@ dependencies {
 
     implementation(
         libs.androidx.constraintlayout
+    )
+
+    implementation(
+        libs.androidx.fragment.ktx
     )
 
     // Material

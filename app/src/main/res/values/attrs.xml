@@ -1,0 +1,5 @@
+<resources>
+    <declare-styleable name="GlassLayout">
+        <attr name="glassRadius" format="dimension" />
+    </declare-styleable>
+</resources>

@@ -1,22 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Text colours were chosen for at least 4.5:1 contrast on the glass surfaces. -->
 <resources>
-    <!-- 1. Brand Cyan -->
-    <color name="brand_cyan">#00A8E8</color>
+    <color name="sky_top">#DDF1FA</color>
+    <color name="sky_bottom">#EEF4F8</color>
+    <color name="glow_cyan">#9900B4EE</color>
+    <color name="glow_teal">#8036C2A8</color>
+    <color name="glow_blue">#804A8FE0</color>
 
-    <!-- 2. Pure White -->
-    <color name="white">#FFFFFF</color>
-    <color name="brand_white">#FFFFFF</color>
+    <color name="glass_top">#D9FFFFFF</color>
+    <color name="glass_bottom">#94FFFFFF</color>
+    <color name="glass_edge_top">#FFFFFFFF</color>
+    <color name="glass_edge_bottom">#4DFFFFFF</color>
+    <!-- Where blur is not available, floating surfaces are nearly solid so text stays readable. -->
+    <color name="glass_solid">#F5F4FAFD</color>
+    <color name="glass_over_blur">#B8F4FAFD</color>
+    <color name="field">#80FFFFFF</color>
+    <color name="hairline">#330E2A3B</color>
 
-    <!-- 3. Pure Black -->
-    <color name="black">#000000</color>
-    <color name="red">#FF0000</color>
-    <color name="green">#00FF00</color>
-    <color name="blue">#0000FF</color>
-    <color name="yellow">#FFFF00</color>
-    <color name="purple">#FF00FF</color>
-    <color name="orange">#FFA500</color>
+    <color name="text">#0E2A3B</color>
+    <color name="text_soft">#43606F</color>
+    <color name="accent">#006A96</color>
+    <color name="accent_fill">#0077A8</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="urgent">#B3202F</color>
+    <color name="shortage">#7D5000</color>
+    <color name="done">#126B40</color>
 
-
-    <!-- 4. Cyan Alpha for Highlights -->
-    <color name="brand_cyan_alpha">#4000A8E8</color>
+    <color name="new_logo_background">#00A6C8</color>
 </resources>

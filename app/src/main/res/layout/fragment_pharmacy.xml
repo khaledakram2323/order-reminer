@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="72dp">
+
+            <TextView
+                android:id="@+id/name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="@style/Text.Title" />
+
+            <ImageView android:id="@+id/logo" android:layout_width="64dp" android:layout_height="64dp" android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <com.example.orderreminders.ui.GlassLayout style="@style/FormCard">
+
+            <LinearLayout
+                android:id="@+id/phoneRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:gravity="center_vertical">
+
+                <ImageView android:id="@+id/phoneIcon" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:padding="9dp" android:src="@drawable/ic_phone" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="التليفون" android:textAppearance="@style/Text.Soft" />
+                    <TextView android:id="@+id/phoneText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.Strong" android:textAlignment="viewStart" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/addressRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:gravity="center_vertical">
+
+                <ImageView android:id="@+id/addressIcon" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:padding="9dp" android:src="@drawable/ic_location" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="العنوان" android:textAppearance="@style/Text.Soft" />
+                    <TextView android:id="@+id/addressText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.Strong" android:textAlignment="viewStart" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
+                <com.google.android.material.button.MaterialButton android:id="@+id/edit" style="@style/Glass.Button.Quiet" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="تعديل" app:icon="@drawable/edit_square" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/map" style="@style/Glass.Button.Quiet" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="الخريطة" app:icon="@drawable/ic_map" />
+            </LinearLayout>
+        </com.example.orderreminders.ui.GlassLayout>
+
+        <com.example.orderreminders.ui.GlassLayout style="@style/FormCard">
+
+            <TextView style="@style/FormHeading" android:text="التذكيرات شغالة؟" />
+
+            <LinearLayout
+                android:id="@+id/notificationsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:gravity="center_vertical">
+
+                <ImageView android:id="@+id/notificationsIcon" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:padding="9dp" android:src="@drawable/bell" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="إظهار التنبيهات" android:textAppearance="@style/Text.Strong" />
+                    <TextView android:id="@+id/notificationsText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.Soft" android:textAlignment="viewStart" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton android:id="@+id/notificationsFix" style="@style/Glass.Button.Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="اظبطها" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/exactRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:gravity="center_vertical">
+
+                <ImageView android:id="@+id/exactIcon" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:padding="9dp" android:src="@drawable/clock" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="الرن في الميعاد بالظبط" android:textAppearance="@style/Text.Strong" />
+                    <TextView android:id="@+id/exactText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.Soft" android:textAlignment="viewStart" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton android:id="@+id/exactFix" style="@style/Glass.Button.Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="اظبطها" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/batteryRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:gravity="center_vertical">
+
+                <ImageView android:id="@+id/batteryIcon" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:padding="9dp" android:src="@drawable/task_alt" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="الشغل والموبايل مقفول" android:textAppearance="@style/Text.Strong" />
+                    <TextView android:id="@+id/batteryText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.Soft" android:textAlignment="viewStart" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton android:id="@+id/batteryFix" style="@style/Glass.Button.Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="اظبطها" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/testReminder"
+                style="@style/Glass.Button.Quiet"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="جرب تذكير بعد 10 ثواني"
+                app:icon="@drawable/bell"
+                app:iconGravity="textStart" />
+        </com.example.orderreminders.ui.GlassLayout>
+
+        <com.example.orderreminders.ui.GlassLayout style="@style/FormCard" android:paddingVertical="8dp">
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/darkMode"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:text="الوضع الليلي"
+                android:textAppearance="@style/Text.Strong" />
+        </com.example.orderreminders.ui.GlassLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/logout"
+            style="@style/Glass.Button.Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تسجيل الخروج"
+            android:textColor="@color/urgent"
+            app:icon="@drawable/logout"
+            app:iconGravity="textStart"
+            app:iconTint="@color/urgent" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

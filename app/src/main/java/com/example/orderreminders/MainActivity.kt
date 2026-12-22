@@ -1,122 +1,166 @@
 package com.example.orderreminders
 
+import android.Manifest
 import android.content.Intent
-import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
-import android.view.View
+import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.example.orderreminders.data.OrderEntity
+import com.example.orderreminders.databinding.ActivityMainBinding
+import com.example.orderreminders.repository.OrderRepository
+import com.example.orderreminders.repository.OrdersState
+import com.example.orderreminders.ui.BaseActivity
+import com.example.orderreminders.ui.dp
+import com.example.orderreminders.utils.NotificationHelper
+import com.example.orderreminders.viewmodel.OrderViewModel
 import com.example.orderreminders.worker.ReminderWorker
-import com.google.android.material.bottomnavigation.BottomNavigationView
-import com.google.firebase.auth.FirebaseAuth
-import java.util.concurrent.TimeUnit
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity() {
 
-    private lateinit var sharedPreferences: SharedPreferences
-
-    private lateinit var ordersFragment: OrdersFragment
-    private lateinit var addOrderFragment: AddOrderFragment
-    private lateinit var archiveFragment: ArchiveFragment
-    private lateinit var pharmacyDetailsFragment: PharmacyDetailsFragment
+    private lateinit var views: ActivityMainBinding
+    private val viewModel: OrderViewModel by viewModels()
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (FirebaseAuth.getInstance().currentUser == null) {
+        super.onCreate(savedInstanceState)
+        if (Backend.uid == null) {
             startActivity(Intent(this, LoginActivity::class.java))
             finish()
             return
         }
-
-        sharedPreferences = getSharedPreferences("ThemePrefs", MODE_PRIVATE)
-        val isDarkMode = sharedPreferences.getBoolean("isDarkMode", false)
-        if (isDarkMode) {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-        } else {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-        }
-
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_main)
+        views = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(views.root)
+        views.navGlass.backdrop = views.backdrop
+        placeAroundSystemBars()
 
-        val bottomNavigation = findViewById<BottomNavigationView>(R.id.bottomNavigation)
-
-        ViewCompat.setOnApplyWindowInsetsListener(
-            findViewById(R.id.main)
-        ) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, 0)
-
-            val isKeyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
-            bottomNavigation.visibility = if (isKeyboardVisible) View.GONE else View.VISIBLE
-
-            insets
+        val back = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() { showTab(R.id.nav_orders) }
         }
-
-        if (savedInstanceState == null) {
-            ordersFragment = OrdersFragment()
-            addOrderFragment = AddOrderFragment()
-            archiveFragment = ArchiveFragment()
-            pharmacyDetailsFragment = PharmacyDetailsFragment()
-            
-            supportFragmentManager.beginTransaction().apply {
-                add(R.id.fragment_container, pharmacyDetailsFragment, "pharmacy_details").hide(pharmacyDetailsFragment)
-                add(R.id.fragment_container, archiveFragment, "archive").hide(archiveFragment)
-                add(R.id.fragment_container, addOrderFragment, "add").hide(addOrderFragment)
-                add(R.id.fragment_container, ordersFragment, "orders")
-            }.commit()
-        } else {
-            // Recreated (e.g., after Theme toggle): restore existing fragments by tag
-            ordersFragment = supportFragmentManager.findFragmentByTag("orders") as OrdersFragment
-            addOrderFragment = supportFragmentManager.findFragmentByTag("add") as AddOrderFragment
-            archiveFragment = supportFragmentManager.findFragmentByTag("archive") as ArchiveFragment
-            pharmacyDetailsFragment = supportFragmentManager.findFragmentByTag("pharmacy_details") as PharmacyDetailsFragment
-        }
-
-        bottomNavigation.setOnItemSelectedListener { item ->
-            val transaction = supportFragmentManager.beginTransaction()
-            transaction.setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
-            
-            // Explicitly hide ALL fragments
-            transaction.hide(ordersFragment)
-            transaction.hide(addOrderFragment)
-            transaction.hide(archiveFragment)
-            transaction.hide(pharmacyDetailsFragment)
-
-            // Show only the selected fragment
-            when (item.itemId) {
-                R.id.nav_orders -> transaction.show(ordersFragment)
-                R.id.nav_add_order -> transaction.show(addOrderFragment)
-                R.id.nav_archive -> transaction.show(archiveFragment)
-                R.id.nav_pharmacy_details -> transaction.show(pharmacyDetailsFragment)
-            }
-
-            transaction.commit()
+        onBackPressedDispatcher.addCallback(this, back)
+        views.bottomNavigation.setOnItemSelectedListener { item ->
+            openTab(item.itemId)
+            back.isEnabled = item.itemId != R.id.nav_orders
             true
         }
-
+        // Without this the bar adds its own space for system buttons on top of ours.
+        ViewCompat.setOnApplyWindowInsetsListener(views.bottomNavigation) { _, insets -> insets }
         if (savedInstanceState == null) {
-            bottomNavigation.selectedItemId = R.id.nav_orders
+            openTab(R.id.nav_orders)
+            openOrderFrom(intent)
+            if (Build.VERSION.SDK_INT >= 33 && !NotificationHelper.remindersAllowed(this)) {
+                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            back.isEnabled = views.bottomNavigation.selectedItemId != R.id.nav_orders
         }
-
-        setupReminders()
+        ReminderWorker.schedule(this)
+        lifecycleScope.launch {
+            OrderRepository.writeErrors.collect { message("السيرفر رفض آخر تعديل، فمتحفظش. جرب تخرج وتدخل تاني.") }
+        }
     }
 
-    private fun setupReminders() {
-        val request = PeriodicWorkRequestBuilder<ReminderWorker>(
-            15, TimeUnit.MINUTES
-        ).build()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openOrderFrom(intent)
+    }
 
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "OrderReminderWork",
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request
-        )
+    fun showTab(id: Int) { views.bottomNavigation.selectedItemId = id }
+
+    fun showDetails(orderId: String) {
+        if (supportFragmentManager.findFragmentByTag(DETAILS) == null) {
+            OrderDetailsSheet.forOrder(orderId).show(supportFragmentManager, DETAILS)
+        }
+    }
+
+    fun edit(order: OrderEntity) {
+        supportFragmentManager.beginTransaction()
+            .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out, android.R.anim.fade_in, android.R.anim.fade_out)
+            .hide(currentTab())
+            .add(R.id.fragment_container, OrderFormFragment.editing(order.id), "edit")
+            .addToBackStack("edit")
+            .commit()
+    }
+
+    fun setDone(order: OrderEntity, done: Boolean) {
+        viewModel.setDone(order, done)
+        message(if (done) "أوردر ${order.orderNumber} راح الأرشيف" else "أوردر ${order.orderNumber} رجع للأوردرات") {
+            viewModel.setDone(order, !done)
+        }
+    }
+
+    fun delete(order: OrderEntity) {
+        viewModel.delete(order)
+        message("أوردر ${order.orderNumber} اتحذف") { viewModel.save(order) }
+    }
+
+    fun message(text: String, undo: (() -> Unit)? = null) {
+        val bar = Snackbar.make(views.root, text, Snackbar.LENGTH_LONG)
+        if (undo != null) bar.setAction("رجوع") { undo() }.setDuration(6000)
+        if (views.navGlass.isVisible) bar.setAnchorView(views.navGlass)
+        bar.show()
+    }
+
+    private fun currentTab() = supportFragmentManager.fragments.first { it.tag?.startsWith(TAB) == true && !it.isHidden }
+
+    /** Tabs stay alive while hidden, so a half-written order is not lost by looking at another tab. */
+    private fun openTab(id: Int) {
+        val manager = supportFragmentManager
+        if (manager.isStateSaved) return
+        manager.popBackStackImmediate("edit", androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        val tag = TAB + id
+        val change = manager.beginTransaction().setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
+        manager.fragments.filter { it.tag?.startsWith(TAB) == true && it.tag != tag }.forEach { change.hide(it) }
+        val existing = manager.findFragmentByTag(tag)
+        if (existing != null) change.show(existing) else change.add(R.id.fragment_container, newTab(id), tag)
+        change.commitNow()
+    }
+
+    private fun newTab(id: Int): Fragment = when (id) {
+        R.id.nav_add_order -> OrderFormFragment()
+        R.id.nav_archive -> OrdersFragment.archive()
+        R.id.nav_pharmacy_details -> PharmacyFragment()
+        else -> OrdersFragment()
+    }
+
+    private fun openOrderFrom(intent: Intent) {
+        val orderId = intent.getStringExtra(EXTRA_ORDER_ID)?.takeIf { it.isNotEmpty() } ?: return
+        intent.removeExtra(EXTRA_ORDER_ID)
+        lifecycleScope.launch {
+            viewModel.state.first { it is OrdersState.Ready }
+            if (viewModel.find(orderId) != null) showDetails(orderId) else message("الأوردر ده مبقاش موجود")
+        }
+    }
+
+    private fun placeAroundSystemBars() {
+        ViewCompat.setOnApplyWindowInsetsListener(views.main) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            views.fragmentContainer.updatePadding(left = bars.left, top = bars.top, right = bars.right)
+            views.navGlass.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = bars.bottom + dp(12) }
+            views.navGlass.isVisible = !insets.isVisible(WindowInsetsCompat.Type.ime())
+            insets
+        }
+    }
+
+    companion object {
+        const val EXTRA_ORDER_ID = "ORDER_ID"
+        /** Room the floating bar takes at the bottom of every screen. */
+        const val NAV_SPACE_DP = 88
+        private const val TAB = "tab-"
+        private const val DETAILS = "details"
     }
 }

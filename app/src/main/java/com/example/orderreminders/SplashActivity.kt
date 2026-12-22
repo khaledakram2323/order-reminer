@@ -2,24 +2,15 @@ package com.example.orderreminders
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
-import com.google.firebase.auth.FirebaseAuth
+import com.example.orderreminders.ui.BaseActivity
 
-class SplashActivity : AppCompatActivity() {
-
+/** Launcher entry: goes straight to the orders, or to login. */
+class SplashActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        if (!isTaskRoot) {
-            finish()
-            return
-        }
-
-        val currentUser = FirebaseAuth.getInstance().currentUser
-        if (currentUser != null) {
-            startActivity(Intent(this, MainActivity::class.java))
-        } else {
-            startActivity(Intent(this, LoginActivity::class.java))
+        if (isTaskRoot) {
+            val next = if (Backend.uid != null) MainActivity::class.java else LoginActivity::class.java
+            startActivity(Intent(this, next))
         }
         finish()
     }

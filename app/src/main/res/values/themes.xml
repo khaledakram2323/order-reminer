@@ -1,58 +1,153 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
 
-    <style name="Base.Theme.OrderReminders" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand_cyan</item>
-        <item name="colorOnPrimary">@color/brand_white</item>
-
-        <item name="android:statusBarColor">@color/brand_cyan</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
-
-        <!-- Light Mode Text Colors: Brand Cyan -->
-        <item name="android:textColorPrimary">@color/brand_cyan</item>
-        <item name="android:textColorSecondary">@color/brand_cyan</item>
-        <item name="colorOnBackground">@color/brand_cyan</item>
-        <item name="colorOnSurface">@color/brand_cyan</item>
-        <item name="colorOnSurfaceVariant">@color/brand_cyan</item>
-
-        <!-- تثبيت ألوان التحكم والفوكس على اللبني -->
-        <item name="colorControlActivated">@color/brand_cyan</item>
-        <item name="colorControlHighlight">@color/brand_cyan_alpha</item>
-        <item name="colorControlNormal">@color/brand_cyan</item>
-
-        <!-- تثبيت ألوان محدد النص -->
-        <item name="android:textSelectHandle">@color/brand_cyan</item>
-        <item name="android:textSelectHandleLeft">@color/brand_cyan</item>
-        <item name="android:textSelectHandleRight">@color/brand_cyan</item>
-        <item name="android:textColorHighlight">@color/brand_cyan_alpha</item>
-
-        <!-- تثبيت إطارات النصوص والهينت على اللون اللبني -->
-        <item name="textInputStyle">@style/Widget.Material3.TextInputLayout.OutlinedBox</item>
-        <item name="boxStrokeColor">@color/brand_cyan</item>
-        <item name="boxStrokeErrorColor">@color/brand_cyan</item>
-        <item name="hintTextColor">@color/brand_cyan</item>
-
-        <item name="radioButtonStyle">@style/Widget.Material3.CompoundButton.RadioButton</item>
+    <style name="Theme.OrderReminders" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent_fill</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorPrimaryContainer">@color/accent_fill</item>
+        <item name="colorOnPrimaryContainer">@color/on_accent</item>
+        <item name="colorSecondaryContainer">@color/accent_fill</item>
+        <item name="colorOnSecondaryContainer">@color/on_accent</item>
+        <item name="colorTertiaryContainer">@color/accent_fill</item>
+        <item name="colorOnTertiaryContainer">@color/on_accent</item>
+        <item name="colorSurface">@color/sky_bottom</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="colorOnSurfaceVariant">@color/text_soft</item>
+        <item name="colorOnBackground">@color/text</item>
+        <item name="colorError">@color/urgent</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text_soft</item>
+        <item name="android:windowBackground">@color/sky_bottom</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="bottomSheetDialogTheme">@style/GlassSheet</item>
+        <item name="materialButtonStyle">@style/Glass.Button</item>
+        <item name="textInputStyle">@style/Glass.Input</item>
     </style>
 
-    <style name="Theme.OrderReminders" parent="Base.Theme.OrderReminders" />
-
-    <style name="Theme.OrderReminders.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="colorPrimary">@color/brand_cyan</item>
-        <item name="colorOnPrimary">@color/brand_white</item>
+    <style name="GlassSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/GlassSheet.Surface</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="GlassSheet.Surface" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:elevation">0dp</item>
     </style>
 
-    <style name="Widget.OrderReminders.Card" parent="Widget.Material3.CardView.Elevated">
-        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
-        <item name="cardElevation">@dimen/card_elevation</item>
+    <!-- Text -->
+    <style name="Text" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="Text.Title"><item name="android:textSize">28sp</item><item name="android:textStyle">bold</item></style>
+    <style name="Text.Heading"><item name="android:textSize">18sp</item><item name="android:textStyle">bold</item></style>
+    <style name="Text.Strong"><item name="android:textStyle">bold</item></style>
+    <style name="Text.Soft"><item name="android:textSize">14sp</item><item name="android:textColor">@color/text_soft</item></style>
+    <style name="Text.Chip"><item name="android:textSize">13sp</item><item name="android:textStyle">bold</item></style>
+
+    <style name="Stat">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="StatDivider">
+        <item name="android:layout_width">1dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@color/hairline</item>
     </style>
 
-    <style name="App.Custom.Indicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@color/brand_cyan_alpha</item>
-    </style>
-    <style name="CustomToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
-        <!-- كبر أو صغر الرقم ده حسب الحجم اللي عايزه -->
-        <item name="android:textSize">32sp</item>
+    <!-- Controls -->
+    <style name="Glass" />
+    <style name="Glass.Button" parent="Widget.Material3.Button">
+        <item name="android:minHeight">52dp</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">16sp</item>
         <item name="android:textStyle">bold</item>
     </style>
-
+    <style name="Glass.Button.Quiet">
+        <item name="backgroundTint">@color/field</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="iconTint">@color/text</item>
+        <item name="strokeColor">@color/hairline</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+    <style name="Glass.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="iconTint">@color/accent</item>
+    </style>
+    <style name="Glass.Button.Icon" parent="Widget.Material3.Button.IconButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="iconTint">@color/text</item>
+        <item name="iconSize">24dp</item>
+    </style>
+    <style name="Glass.Choice" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+        <item name="backgroundTint">@color/choice_bg</item>
+        <item name="android:textColor">@color/choice_text</item>
+        <item name="strokeColor">@color/hairline</item>
+    </style>
+    <style name="Glass.Input" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">16dp</item>
+        <item name="boxCornerRadiusTopEnd">16dp</item>
+        <item name="boxCornerRadiusBottomStart">16dp</item>
+        <item name="boxCornerRadiusBottomEnd">16dp</item>
+        <item name="boxBackgroundColor">@color/field</item>
+        <item name="boxStrokeColor">@color/input_stroke</item>
+        <item name="android:textColorHint">@color/text_soft</item>
+        <item name="hintTextColor">@color/accent</item>
+        <item name="startIconTint">@color/text_soft</item>
+        <item name="endIconTint">@color/text_soft</item>
+    </style>
+    <style name="Glass.QuickChip" parent="Widget.Material3.Chip.Suggestion">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="chipBackgroundColor">@color/field</item>
+        <item name="chipStrokeColor">@color/hairline</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="chipCornerRadius">16dp</item>
+        <item name="chipMinHeight">36dp</item>
+    </style>
+    <style name="FormCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+    </style>
+    <style name="FormHeading">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textAppearance">@style/Text.Heading</item>
+    </style>
+    <style name="Glass.FilterChip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/choice_bg</item>
+        <item name="chipStrokeColor">@color/hairline</item>
+        <item name="android:textColor">@color/choice_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipCornerRadius">16dp</item>
+        <item name="chipMinHeight">36dp</item>
+        <item name="ensureMinTouchTargetSize">true</item>
+    </style>
 </resources>

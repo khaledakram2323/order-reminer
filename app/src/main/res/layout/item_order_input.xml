@@ -23,11 +23,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:completionThreshold="2"
+                android:dropDownHeight="216dp"
                 android:imeOptions="actionDone"
                 android:inputType="text"
                 android:padding="16dp"
                 android:textDirection="firstStrong"
-                app:simpleItemSelectedColor="@android:color/transparent" />
+                app:dropDownBackgroundTint="@color/sky_bottom" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.button.MaterialButton

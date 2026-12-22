@@ -117,6 +117,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/save"
+            style="@style/Glass.Button"
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:text="احفظ التعديلات" />

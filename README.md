@@ -1,40 +1,44 @@
-Pharmacy Order Management 💊
-A modern Android application engineered to manage and track daily pharmacy orders with real-time cloud synchronization. The app features a premium user interface with fluid animations, dynamic theme switching, and an intelligent branding adaptation system.
+# Order Reminders 💊
 
-✨ Key Features
-Smart Order Tracking: Categorize orders by priority (Urgent, Shortages, Normal) and time (AM/PM) with smooth ValueAnimator color transitions.
+An Arabic Android app for pharmacies: record customer orders, follow missing items, and get reminded when each order is due.
 
-Dynamic Branding Engine: Automatically adapts logos, watermarks, and scaling based on the registered pharmacy (e.g., legacy Al-Yosr branding vs. Generic setups).
+## Features
 
-Premium UI/UX: Built on Material Design 3, featuring custom color state lists, fluid fragment transitions, button scale animators, and modern WindowInsetsCompat for seamless keyboard handling.
+- **Reminders that hold**: one exact alarm per order. They come back after a reboot, an app update or a clock change, even without internet. Done, snooze and call from the notification.
+- **Orders**: delivery or pickup, priority (normal, urgent, shortage), items with their supply status and warehouse, notes, "customer contacted".
+- **Find things fast**: search by customer, item or phone; filter by priority; grouped into late, today, tomorrow, later.
+- **Medicine name suggestions** while typing, in Arabic and English.
+- **Works offline**: changes are saved on the phone and uploaded when internet returns.
+- **Glass design**, light and dark. Real blur on Android 12 and newer, a solid fallback on older phones.
+- **Reminder check** on the pharmacy screen: shows what may block reminders on this phone and offers a test.
 
-Theme Switching: Full Dark/Light mode support with high-contrast custom Material Switches and zero-delay crossfade transitions.
+## Tech
 
-Interactive Data: Direct integration with Android intents for one-click phone dialing and Google Maps navigation via stored location URIs.
+Kotlin, Android Views with Material 3, Firebase Authentication and Cloud Firestore, AlarmManager and WorkManager. Android 7.0 (API 24) and newer.
 
-Cloud Sync: Real-time data persistence and authentication powered by Firebase, with local caching via SharedPreferences.
+| Where | What |
+|---|---|
+| `reminder/` | Which alarms to set, cancel or show. `ReminderPlanner` is plain Kotlin and unit tested |
+| `repository/` | Firestore access. Do not rename the stored fields: existing orders depend on them |
+| `ui/` | Glass surfaces, background and blur |
+| `src/debug/` | Offline demo mode, not part of release builds |
 
-🛠 Tech Stack & Libraries
-Language: Kotlin
+## Build and test
 
-Environment: Android Studio
+Needs JDK 17 or 21.
 
-Backend: Firebase (Authentication & Realtime Database)
+```
+./gradlew assembleRelease          # APK in app/build/outputs/apk/release
+./gradlew testDebugUnitTest        # unit tests
+./gradlew connectedDebugAndroidTest # on a device or emulator
+```
 
-UI Framework: Android Native (XML Views)
+To try the debug build with sample orders, no account and no internet:
 
-Components: Material Design Components (MDC)
+```
+adb shell am start -n com.example.orderreminders/.DemoActivity --ei due 60
+```
 
-Animations: ValueAnimator, ArgbEvaluator, Android Transition Framework
+## Author
 
-📱 Interface Highlights
-Auth Screens: Minimalist, card-based login/signup flows with custom focus-aware vector icons (e.g., dynamically toggling lock to lock_open on click).
-
-Bottom Navigation: Smooth routing between "New Order", "Orders List", and "Archive" with dynamic visibility that hides the navigation bar when the keyboard is active.
-
-Pharmacy Details: A dedicated settings hub allowing users to update contact details, embed Google Maps links, and toggle application-wide themes.
-
-👨‍💻 Author
-Khaled Akram
-
-GitHub: @khaledakram2323
+Khaled Akram, [@khaledakram2323](https://github.com/khaledakram2323)

@@ -28,7 +28,11 @@ object DueText {
         else -> date(at)
     }
 
-    fun full(at: Long, now: Long) = "${day(at, now)} ${time(at)}"
+    /** The invisible mark keeps a numeric date and the time after it in right-to-left order. */
+    fun full(at: Long, now: Long): String {
+        val day = day(at, now)
+        return if (day.first().isDigit()) "$day \u200F${time(at)}" else "$day ${time(at)}"
+    }
 
     fun relative(due: Long, now: Long): String {
         val gap = due - now

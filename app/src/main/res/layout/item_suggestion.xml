@@ -4,8 +4,11 @@
     android:layout_height="wrap_content"
     android:minHeight="48dp"
     android:gravity="center_vertical|start"
+    android:ellipsize="end"
     android:maxLines="2"
+    android:scrollHorizontally="false"
     android:paddingHorizontal="16dp"
     android:paddingVertical="8dp"
     android:textAppearance="@style/Text"
+    android:textSize="15sp"
     android:textDirection="firstStrong" />
